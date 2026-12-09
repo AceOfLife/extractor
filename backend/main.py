@@ -22,7 +22,10 @@ app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # tighten after Vercel URL is known
+    allow_origins=[
+        "http://localhost:5173",
+        "https://extractor-seven-blush.vercel.app/",  # replace with your real Vercel URL
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
