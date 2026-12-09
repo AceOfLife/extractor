@@ -1,23 +1,31 @@
-import uuid
+import json
 import traceback
+import uuid
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, BackgroundTasks, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from db import Base, Job, Session, engine
 from scraper import run_scrape
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=["*"],  # tighten after Vercel URL is known
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# job_id -> {"status": ..., "emails": [...], "query": ...}
-JOBS: dict = {}
 
 
 class SearchRequest(BaseModel):
@@ -32,15 +40,28 @@ class JobResponse(BaseModel):
 
 
 async def _run_job(job_id: str, query: str):
-    JOBS[job_id]["status"] = "running"
+    async with Session() as session:
+        job = await session.get(Job, job_id)
+        if job:
+            job.status = "running"
+            await session.commit()
+
     try:
         emails = await run_scrape(query)
-        JOBS[job_id]["status"] = "completed"
-        JOBS[job_id]["emails"] = emails
+        async with Session() as session:
+            job = await session.get(Job, job_id)
+            if job:
+                job.status = "completed"
+                job.emails = json.dumps(emails)
+                await session.commit()
     except Exception as exc:
         traceback.print_exc()
-        JOBS[job_id]["status"] = "failed"
-        JOBS[job_id]["error"] = str(exc)
+        async with Session() as session:
+            job = await session.get(Job, job_id)
+            if job:
+                job.status = "failed"
+                job.error = str(exc)
+                await session.commit()
 
 
 @app.get("/health")
@@ -51,19 +72,23 @@ async def health():
 @app.post("/search", response_model=JobResponse)
 async def start_search(req: SearchRequest, bg: BackgroundTasks):
     job_id = str(uuid.uuid4())
-    JOBS[job_id] = {"status": "pending", "emails": [], "query": req.query}
+    async with Session() as session:
+        session.add(Job(id=job_id, query=req.query, status="pending", emails="[]", error=""))
+        await session.commit()
     bg.add_task(_run_job, job_id, req.query)
     return JobResponse(job_id=job_id, status="pending")
 
 
 @app.get("/jobs/{job_id}", response_model=JobResponse)
 async def get_job(job_id: str):
-    job = JOBS.get(job_id)
-    if not job:
-        raise HTTPException(404, "job not found")
-    return JobResponse(
-        job_id=job_id,
-        status=job["status"],
-        emails=job.get("emails", []),
-        error=job.get("error", ""),
-    )
+    async with Session() as session:
+        job = await session.get(Job, job_id)
+        if not job:
+            raise HTTPException(404, "job not found")
+    try:
+        emails = json.loads(job.emails)
+        if not isinstance(emails, list):
+            emails = []
+    except Exception:
+        emails = []
+    return JobResponse(job_id=job.id, status=job.status, emails=emails, error=job.error)
