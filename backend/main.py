@@ -24,7 +24,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
-        "https://extractor-seven-blush.vercel.app/",  # replace with your real Vercel URL
+        "https://extractor-seven-blush.vercel.app",  # replace with your real Vercel URL
     ],
     allow_methods=["*"],
     allow_headers=["*"],
