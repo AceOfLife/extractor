@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-const API = "http://127.0.0.1:8000";
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const FONT_STACK = [
   "-apple-system",
@@ -181,6 +181,9 @@ function App() {
     setEmails([]);
     setError("");
     setCopied(null);
+
+    console.log("API URL:", API);
+    console.log("VITE_API_URL:", import.meta.env.VITE_API_URL);
 
     try {
       const res = await fetch(`${API}/search`, {
