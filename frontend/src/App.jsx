@@ -54,6 +54,26 @@ const styles = {
     borderRadius: 999,
     whiteSpace: "nowrap",
   },
+  tabs: {
+    display: "flex",
+    gap: 8,
+    marginBottom: 20,
+  },
+  tabBtn: {
+    padding: "8px 16px",
+    fontSize: 14,
+    fontWeight: 500,
+    background: "#f1f5f9",
+    border: "1px solid #e2e8f0",
+    borderRadius: 8,
+    cursor: "pointer",
+    color: "#334155",
+  },
+  tabActive: {
+    background: "#2563eb",
+    color: "#ffffff",
+    borderColor: "#2563eb",
+  },
   field: {
     marginBottom: 16,
   },
@@ -97,6 +117,7 @@ const styles = {
   helper: {
     fontSize: 13,
     color: "#64748b",
+    marginTop: 8,
   },
   errorBox: {
     marginTop: 16,
@@ -169,11 +190,30 @@ const styles = {
 };
 
 function App() {
-  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState("scrape"); // "scrape" | "name"
+  const [query, setQuery] = useState("https://fman.com.ng/members-list/");
+  const [region, setRegion] = useState("usa");
   const [status, setStatus] = useState("idle");
   const [emails, setEmails] = useState([]);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(null);
+
+  async function generateNameQuery() {
+    setError("");
+    try {
+      const res = await fetch(`${API}/name-query`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ region }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setQuery(data.query);
+      setTab("scrape");
+    } catch (e) {
+      setError("Could not generate query: " + String(e));
+    }
+  }
 
   async function startScrape() {
     if (!query.trim()) return;
@@ -270,77 +310,129 @@ function App() {
           </span>
         </header>
 
-        <div style={styles.field}>
-          <label style={styles.label}>Search query or URL</label>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="e.g. USA association membership directory or https://example.com/members"
-            style={styles.input}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !busy) startScrape();
-            }}
-          />
-        </div>
-
-        <div style={styles.actions}>
+        <div style={styles.tabs}>
           <button
-            onClick={startScrape}
-            disabled={busy}
+            onClick={() => setTab("scrape")}
             style={{
-              ...styles.button,
-              ...(busy ? styles.buttonDisabled : {}),
+              ...styles.tabBtn,
+              ...(tab === "scrape" ? styles.tabActive : {}),
             }}
           >
-            {busy ? "Scraping..." : status === "failed" ? "Retry" : "Scrape"}
+            Scrape
           </button>
-          {busy && <span style={styles.helper}>Up to 90 seconds.</span>}
+          <button
+            onClick={() => setTab("name")}
+            style={{
+              ...styles.tabBtn,
+              ...(tab === "name" ? styles.tabActive : {}),
+            }}
+          >
+            Name
+          </button>
         </div>
 
-        {status === "failed" && (
-          <div style={styles.errorBox}>
-            <strong>Failed.</strong> {error}
+        {tab === "name" && (
+          <div style={styles.field}>
+            <label style={styles.label}>Region</label>
+            <select
+              value={region}
+              onChange={(e) => setRegion(e.target.value)}
+              style={styles.input}
+            >
+              <option value="usa">USA</option>
+              <option value="uk">UK</option>
+              <option value="canada">Canada</option>
+              <option value="europe">Europe</option>
+              <option value="asia">Asia</option>
+            </select>
+            <button
+              onClick={generateNameQuery}
+              style={{ ...styles.button, marginTop: 12 }}
+            >
+              Generate query from name
+            </button>
+            <p style={styles.helper}>
+              Picks a name from the regional database and builds a search
+              query. The scraper then finds only real, published emails.
+            </p>
           </div>
         )}
 
-        {status === "completed" && (
-          <div style={styles.resultsHeader}>
-            <div>
-              <strong>{emails.length}</strong>{" "}
-              {emails.length === 1 ? "email" : "emails"} found
+        {tab === "scrape" && (
+          <>
+            <div style={styles.field}>
+              <label style={styles.label}>Search query or URL</label>
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="e.g. USA association membership directory or https://example.com/members"
+                style={styles.input}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !busy) startScrape();
+                }}
+              />
             </div>
-            {emails.length > 0 && (
+
+            <div style={styles.actions}>
               <button
-                onClick={() => copyText(emails.join("\n"), "all")}
-                style={styles.copyAllBtn}
+                onClick={startScrape}
+                disabled={busy}
+                style={{
+                  ...styles.button,
+                  ...(busy ? styles.buttonDisabled : {}),
+                }}
               >
-                {copied === "all" ? "Copied!" : "Copy all"}
+                {busy ? "Scraping..." : status === "failed" ? "Retry" : "Scrape"}
               </button>
+              {busy && <span style={styles.helper}>Up to 90 seconds.</span>}
+            </div>
+
+            {status === "failed" && (
+              <div style={styles.errorBox}>
+                <strong>Failed.</strong> {error}
+              </div>
             )}
-          </div>
-        )}
 
-        {emails.length > 0 && (
-          <ul style={styles.list}>
-            {emails.map((e) => (
-              <li key={e} style={styles.listItem}>
-                <code style={styles.email}>{e}</code>
-                <button
-                  onClick={() => copyText(e, e)}
-                  style={styles.copyBtn}
-                  title="Copy email"
-                >
-                  {copied === e ? "Copied!" : "Copy"}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+            {status === "completed" && (
+              <div style={styles.resultsHeader}>
+                <div>
+                  <strong>{emails.length}</strong>{" "}
+                  {emails.length === 1 ? "email" : "emails"} found
+                </div>
+                {emails.length > 0 && (
+                  <button
+                    onClick={() => copyText(emails.join("\n"), "all")}
+                    style={styles.copyAllBtn}
+                  >
+                    {copied === "all" ? "Copied!" : "Copy all"}
+                  </button>
+                )}
+              </div>
+            )}
 
-        {status === "idle" && (
-          <p style={styles.emptyState}>
-            No results yet. Enter a query or URL and click Scrape.
-          </p>
+            {emails.length > 0 && (
+              <ul style={styles.list}>
+                {emails.map((e) => (
+                  <li key={e} style={styles.listItem}>
+                    <code style={styles.email}>{e}</code>
+                    <button
+                      onClick={() => copyText(e, e)}
+                      style={styles.copyBtn}
+                      title="Copy email"
+                    >
+                      {copied === e ? "Copied!" : "Copy"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {status === "idle" && (
+              <p style={styles.emptyState}>
+                No results yet. Enter a query or URL and click Scrape.
+              </p>
+            )}
+          </>
         )}
       </div>
     </div>
