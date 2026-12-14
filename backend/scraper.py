@@ -18,7 +18,7 @@ HEADERS = {
 DEADLINE_SECONDS = 60
 CONCURRENCY = 3
 MAX_PAGES = 100
-MAX_PER_DOMAIN = 250
+MAX_PER_DOMAIN = 50
 
 RELEVANCE_KEYWORDS = (
     "directory", "member", "membership", "association", "chamber",
