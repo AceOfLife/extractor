@@ -169,7 +169,7 @@ const styles = {
 };
 
 function App() {
-  const [query, setQuery] = useState("https://fman.com.ng/members-list/");
+  const [query, setQuery] = useState("");
   const [status, setStatus] = useState("idle");
   const [emails, setEmails] = useState([]);
   const [error, setError] = useState("");

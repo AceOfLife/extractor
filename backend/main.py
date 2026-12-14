@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from db import Base, Job, Session, engine
 from scraper import run_scrape
+from names import make_name_query
 
 
 @asynccontextmanager
@@ -65,6 +66,15 @@ async def _run_job(job_id: str, query: str):
                 job.status = "failed"
                 job.error = str(exc)
                 await session.commit()
+
+
+class NameQueryRequest(BaseModel):
+    region: str = "usa"
+
+
+@app.post("/name-query")
+async def name_query(req: NameQueryRequest):
+    return make_name_query(req.region)
 
 
 @app.get("/health")
