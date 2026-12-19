@@ -26,8 +26,6 @@ RELEVANCE_KEYWORDS = (
     "our-", "list", "roster", "network", "supplier", "partner",
 )
 
-# Broadened: this now matches individual profile/detail pages too,
-# not just the top-level directory and pagination.
 FOLLOW_KEYWORDS = (
     "directory", "member", "membership", "listing", "profile",
     "char=", "page=", "letter=", "category=", "sector=", "_membership",
@@ -46,7 +44,6 @@ JUNK_SUBSTRINGS = (
     ".pdf", ".zip", ".mp4", ".mp3", ".woff", ".woff2", ".ttf",
 )
 
-# Pages we never want to crawl: login, cart, privacy, social, etc.
 SKIP_PATH_FRAGMENTS = (
     "/login", "/signin", "/sign-in", "/register", "/signup",
     "/cart", "/checkout", "/privacy", "/terms", "/cookie",
@@ -58,6 +55,10 @@ SKIP_PATH_FRAGMENTS = (
 
 def _looks_relevant(url: str) -> bool:
     return any(k in url.lower() for k in RELEVANCE_KEYWORDS)
+
+
+def _query_is_directory_like(query: str) -> bool:
+    return any(k in query.lower() for k in RELEVANCE_KEYWORDS)
 
 
 def _looks_like_url(query: str) -> bool:
@@ -108,7 +109,6 @@ def _extract_links(raw_html: str, base_url: str) -> list:
         absolute = urljoin(base_url, href)
         parsed = urlparse(absolute)
 
-        # only same-site links
         if parsed.netloc and parsed.netloc != base_host:
             continue
 
@@ -119,7 +119,6 @@ def _extract_links(raw_html: str, base_url: str) -> list:
         if any(frag in lower for frag in SKIP_PATH_FRAGMENTS):
             continue
 
-        # follow if the URL looks like part of a directory or a profile page
         if any(k in lower for k in FOLLOW_KEYWORDS):
             links.add(absolute)
 
@@ -128,15 +127,17 @@ def _extract_links(raw_html: str, base_url: str) -> list:
 
 async def _search_seeds(query: str) -> list:
     seeds = set()
+    query_relevant = _query_is_directory_like(query)
+
     try:
         result = await search(
             query, limit=30, timeout=30.0,
             engines=(DuckDuckGoEngine, BingEngine),
         )
         for h in result:
-            if _looks_relevant(h.url) and not any(
-                h.url.lower().endswith(x) for x in JUNK_SUBSTRINGS
-            ):
+            if any(h.url.lower().endswith(x) for x in JUNK_SUBSTRINGS):
+                continue
+            if query_relevant or _looks_relevant(h.url):
                 seeds.add(h.url)
     except Exception:
         pass
@@ -146,9 +147,11 @@ async def _search_seeds(query: str) -> list:
             results = DDGS().text(query, max_results=20, backend="auto")
             for r in results:
                 href = r.get("href", "")
-                if href and _looks_relevant(href) and not any(
-                    href.lower().endswith(x) for x in JUNK_SUBSTRINGS
-                ):
+                if not href:
+                    continue
+                if any(href.lower().endswith(x) for x in JUNK_SUBSTRINGS):
+                    continue
+                if query_relevant or _looks_relevant(href):
                     seeds.add(href)
         except Exception:
             pass
