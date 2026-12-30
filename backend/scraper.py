@@ -128,23 +128,33 @@ def _extract_links(raw_html: str, base_url: str) -> list:
 async def _search_seeds(query: str) -> list:
     seeds = set()
     query_relevant = _query_is_directory_like(query)
+    print(f"[search] query={query!r} directory_like={query_relevant}")
 
     try:
         result = await search(
             query, limit=30, timeout=30.0,
             engines=(DuckDuckGoEngine, BingEngine),
         )
+        print(f"[search] webless succeeded={result.succeeded} failed={result.failed} total={len(result)}")
+        for h in list(result)[:10]:
+            print(f"  [rel={_looks_relevant(h.url)}] {h.url}")
         for h in result:
             if any(h.url.lower().endswith(x) for x in JUNK_SUBSTRINGS):
                 continue
             if query_relevant or _looks_relevant(h.url):
                 seeds.add(h.url)
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[search] webless EXCEPTION: {e!r}")
+
+    print(f"[search] seeds after webless: {len(seeds)}")
 
     if not seeds:
         try:
             results = DDGS().text(query, max_results=20, backend="auto")
+            print(f"[search] ddgs returned {len(list(results))} results")
+            for r in list(results)[:10]:
+                href = r.get("href", "")
+                print(f"  [rel={_looks_relevant(href)}] {href}")
             for r in results:
                 href = r.get("href", "")
                 if not href:
@@ -153,9 +163,10 @@ async def _search_seeds(query: str) -> list:
                     continue
                 if query_relevant or _looks_relevant(href):
                     seeds.add(href)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[search] ddgs EXCEPTION: {e!r}")
 
+    print(f"[search] final seeds: {len(seeds)}")
     return list(seeds)
 
 
@@ -163,25 +174,33 @@ async def _fetch(client: httpx.AsyncClient, url: str):
     try:
         resp = await client.get(url)
         if resp.status_code != 200:
+            print(f"[fetch] {url} -> HTTP {resp.status_code}")
             return url, set(), []
         html = resp.text
-        return url, _extract_emails(html), _extract_links(html, url)
-    except Exception:
+        emails = _extract_emails(html)
+        links = _extract_links(html, url)
+        print(f"[fetch] {url} -> {len(emails)} emails, {len(links)} links")
+        return url, emails, links
+    except Exception as e:
+        print(f"[fetch] {url} -> EXCEPTION {e!r}")
         return url, set(), []
 
 
 async def run_scrape(query: str) -> list:
     start = time.monotonic()
+    print(f"[run_scrape] START query={query!r}")
 
     if _looks_like_url(query):
         url = query.strip()
         if not url.lower().startswith(("http://", "https://")):
             url = f"https://{url}"
         seeds = [url]
+        print(f"[run_scrape] URL mode: seed={url}")
     else:
         seeds = await _search_seeds(query)
 
     if not seeds:
+        print("[run_scrape] NO SEEDS -> returning []")
         return []
 
     emails_found: set = set()
@@ -195,6 +214,7 @@ async def run_scrape(query: str) -> list:
     ) as client:
         while queue and pages_fetched < MAX_PAGES:
             if time.monotonic() - start > DEADLINE_SECONDS:
+                print(f"[run_scrape] DEADLINE reached at {time.monotonic() - start:.1f}s")
                 break
 
             batch, remaining = [], []
@@ -226,4 +246,5 @@ async def run_scrape(query: str) -> list:
                     if link not in visited:
                         queue.append(link)
 
+    print(f"[run_scrape] DONE pages_fetched={pages_fetched} emails_found={len(emails_found)}")
     return sorted(emails_found)
