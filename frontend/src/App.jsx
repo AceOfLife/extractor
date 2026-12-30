@@ -191,7 +191,7 @@ const styles = {
 
 function App() {
   const [tab, setTab] = useState("scrape"); // "scrape" | "name"
-  const [query, setQuery] = useState("https://fman.com.ng/members-list/");
+  const [query, setQuery] = useState("");
   const [region, setRegion] = useState("usa");
   const [status, setStatus] = useState("idle");
   const [emails, setEmails] = useState([]);
