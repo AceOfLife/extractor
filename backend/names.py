@@ -119,18 +119,51 @@ NAME_DATABASES = {
     },
 }
 
+# Geographic term per region (used instead of a person's name)
+GEO_TERMS = {
+    "usa": ["USA", "United States", "American"],
+    "uk": ["UK", "United Kingdom", "British"],
+    "canada": ["Canada", "Canadian"],
+    "europe": ["Europe", "European"],
+    "asia": ["Asia", "Asian"],
+}
 
-def make_name_query(region: str) -> dict:
-    """Pick a random name for the region and build a search query string."""
+# Query templates that reliably land on pages publishing many emails.
+# {geo} is replaced with a geographic term.
+QUERY_TEMPLATES = [
+    "{geo} member directory",
+    "{geo} association member directory",
+    "{geo} chamber of commerce directory",
+    "{geo} business directory contact",
+    "{geo} staff directory",
+    "{geo} contact directory email",
+    "{geo} association members list",
+    "{geo} organization directory contact",
+    "{geo} supplier directory",
+    "{geo} partner directory",
+    "{geo} board of directors contact",
+    "{geo} committee members email",
+    "{geo} trade association members",
+    "{geo} professional association directory",
+    "{geo} nonprofit directory contact",
+    "{geo} government directory email",
+    "{geo} university staff directory",
+    "{geo} chamber member list",
+]
+
+
+def make_name_query(region: str, mode: str = "full") -> dict:
+    """
+    Pick a geographic term for the region and build a directory-focused
+    search query. 'mode' is kept for API compatibility and does not affect
+    the query (names are no longer used to build the query).
+    """
     region_key = (region or "usa").lower()
-    db = NAME_DATABASES.get(region_key, NAME_DATABASES["usa"])
-    first = random.choice(db["first"])
-    last_pool = db.get("last") or db.get("family") or db["first"]
-    last = random.choice(last_pool)
-    query = f'"{first} {last}" contact email'
+    geo = random.choice(GEO_TERMS.get(region_key, GEO_TERMS["usa"]))
+    template = random.choice(QUERY_TEMPLATES)
+    query = template.format(geo=geo)
     return {
         "region": region_key,
-        "first": first,
-        "last": last,
+        "mode": mode,
         "query": query,
     }

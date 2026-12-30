@@ -25,7 +25,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
-        "https://extractor-seven-blush.vercel.app",  # replace with your real Vercel URL
+        "https://extractor-seven-blush.vercel.app",
     ],
     allow_methods=["*"],
     allow_headers=["*"],
@@ -70,11 +70,12 @@ async def _run_job(job_id: str, query: str):
 
 class NameQueryRequest(BaseModel):
     region: str = "usa"
+    mode: str = "full"
 
 
 @app.post("/name-query")
 async def name_query(req: NameQueryRequest):
-    return make_name_query(req.region)
+    return make_name_query(req.region, req.mode)
 
 
 @app.get("/health")
